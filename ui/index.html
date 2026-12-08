@@ -18,8 +18,16 @@
     input { background: #14171a; color: #e7eae4; border-color: #2c3238; }
     pre { background: #14171a; border-color: #2c3238; }
   }
-  h1 { font-size: 16px; margin: 0 0 4px; }
+  .top { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  h1 { font-size: 16px; margin: 0; }
   p.sub { margin: 0 0 16px; opacity: .7; font-size: 12px; }
+  .lang {
+    font: inherit; font-size: 12px; cursor: pointer;
+    border: 1px solid #b9c2b0; border-radius: 8px;
+    background: #eef3e8; color: #24301c; padding: 3px 10px;
+    flex: none;
+  }
+  .lang:hover { background: #e2ebd8; }
   .card {
     border: 1px solid #d8ddd2; border-radius: 10px;
     background: #fff; padding: 12px 14px; margin-bottom: 12px;
@@ -48,48 +56,113 @@
 </style>
 </head>
 <body>
-  <h1>Sepia Examples</h1>
-  <p class="sub">Sandboxed plugin UI. Every action below calls the guest through <code>window.sepia.call</code>, exercising one host capability.</p>
+  <div class="top">
+    <h1 data-i18n="title">Sepia Examples</h1>
+    <button id="lang" class="lang" type="button" aria-label="Switch language">中文</button>
+  </div>
+  <p class="sub" data-i18n="subtitle"></p>
 
   <div class="card">
-    <h2>kv — completion counter</h2>
+    <h2 data-i18n="kvTitle"></h2>
     <div class="row">
-      <button id="count">Read count</button>
-      <span class="hint">Maintained by the <code>relay.completed</code> hook.</span>
+      <button id="count" data-i18n="countButton"></button>
+      <span class="hint" data-i18n="kvHint"></span>
     </div>
     <pre id="countOut">—</pre>
   </div>
 
   <div class="card">
-    <h2>secret — encrypted round-trip</h2>
+    <h2 data-i18n="secretTitle"></h2>
     <div class="row">
-      <input id="secretValue" type="text" placeholder="value to store" value="demo-secret" />
-      <button id="store">Store &amp; read back</button>
+      <input id="secretValue" type="text" data-i18n-placeholder="secretPlaceholder" value="demo-secret" />
+      <button id="store" data-i18n="storeButton"></button>
     </div>
     <pre id="secretOut">—</pre>
   </div>
 
   <div class="card">
-    <h2>http — allow-listed fetch</h2>
+    <h2 data-i18n="httpTitle"></h2>
     <div class="row">
       <input id="fetchUrl" type="text" value="https://example.com" />
-      <button id="fetch">Fetch</button>
+      <button id="fetch" data-i18n="fetchButton"></button>
     </div>
-    <div class="hint">Only origins in <code>manifest.http_origins</code> are reachable.</div>
+    <div class="hint" data-i18n="httpHint"></div>
     <pre id="fetchOut">—</pre>
   </div>
 
   <div class="card">
-    <h2>log + echo</h2>
+    <h2 data-i18n="echoTitle"></h2>
     <div class="row">
-      <input id="echoValue" type="text" placeholder="anything" value="hello plugin" />
-      <button id="echo">Echo</button>
+      <input id="echoValue" type="text" data-i18n-placeholder="echoPlaceholder" value="hello plugin" />
+      <button id="echo" data-i18n="echoButton"></button>
     </div>
     <pre id="echoOut">—</pre>
   </div>
 
 <script>
 (function () {
+  // The sandboxed frame cannot reach the console's translation context, so the
+  // UI carries its own small dictionary. Chinese for any zh-* locale, English
+  // otherwise; the toggle applies to this page only (no storage in a sandbox).
+  var I18N = {
+    en: {
+      title: 'Sepia Examples',
+      subtitle: 'Sandboxed plugin UI. Every action below calls the guest through window.sepia.call, exercising one host capability.',
+      langButton: '中文',
+      kvTitle: 'kv — completion counter',
+      countButton: 'Read count',
+      kvHint: 'Maintained by the relay.completed hook.',
+      secretTitle: 'secret — encrypted round-trip',
+      secretPlaceholder: 'value to store',
+      storeButton: 'Store & read back',
+      httpTitle: 'http — allow-listed fetch',
+      fetchButton: 'Fetch',
+      httpHint: 'Only origins in manifest.http_origins are reachable.',
+      echoTitle: 'log + echo',
+      echoPlaceholder: 'anything',
+      echoButton: 'Echo'
+    },
+    zh: {
+      title: 'Sepia 示例插件',
+      subtitle: '沙箱化插件界面。下方每个操作都通过 window.sepia.call 调用插件，演示一种宿主能力。',
+      langButton: 'English',
+      kvTitle: 'kv — 完成计数器',
+      countButton: '读取计数',
+      kvHint: '由 relay.completed 钩子维护。',
+      secretTitle: 'secret — 加密读写往返',
+      secretPlaceholder: '要存储的值',
+      storeButton: '存储并读回',
+      httpTitle: 'http — 白名单内的请求',
+      fetchButton: '请求',
+      httpHint: '仅可访问 manifest.http_origins 中列出的源。',
+      echoTitle: 'log + 回显',
+      echoPlaceholder: '任意内容',
+      echoButton: '回显'
+    }
+  }
+  var lang = /^zh\b/i.test(navigator.language || '') ? 'zh' : 'en'
+
+  function applyLanguage() {
+    var strings = I18N[lang]
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en'
+    document.title = strings.title
+    document.getElementById('lang').textContent = strings.langButton
+    var elements = document.querySelectorAll('[data-i18n]')
+    for (var i = 0; i < elements.length; i++) {
+      elements[i].textContent = strings[elements[i].getAttribute('data-i18n')]
+    }
+    var placeholders = document.querySelectorAll('[data-i18n-placeholder]')
+    for (var j = 0; j < placeholders.length; j++) {
+      placeholders[j].placeholder = strings[placeholders[j].getAttribute('data-i18n-placeholder')]
+    }
+  }
+
+  document.getElementById('lang').addEventListener('click', function () {
+    lang = lang === 'zh' ? 'en' : 'zh'
+    applyLanguage()
+  })
+  applyLanguage()
+
   function show(id, value) {
     document.getElementById(id).textContent =
       typeof value === 'string' ? value : JSON.stringify(value, null, 2)

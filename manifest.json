@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "host_api": 1,
   "entry": "handle",
-  "description": "Reference plugin demonstrating every hook and host capability. Safe by default: rewriting hooks stay inert until you opt in via Configure.",
+  "description": "Text-focused reference plugin demonstrating every event and common host capabilities. Explicit rewrites are opt-in; message projection is not a lossless multimodal/tool relay.",
   "events": [
     "relay.request.before_route",
     "relay.route.filter",
@@ -45,7 +45,7 @@
       },
       "max_tokens": {
         "type": "integer",
-        "description": "Cap max_tokens before routing (0 = keep original)."
+        "description": "Set max_tokens before routing (0 = keep original; replaces rather than taking the minimum)."
       },
       "exclude": {
         "type": "array",

@@ -1,17 +1,17 @@
 //! Reference Sepia WASM plugin — a readable tour of every hook and host
-//! capability, with **safe-by-default** behavior.
+//! capability, with opt-in rewrites and explicit text-only boundaries.
 //!
 //! Build (from this folder):
 //!   cargo build --target wasm32-unknown-unknown --release
 //!   node package.mjs        # -> sepia-examples.zip, install via Plugins page
 //!
-//! Safety: installing and enabling this plugin does NOT change traffic. Each
-//! rewriting hook is gated behind an opt-in config flag (see manifest.json
-//! `config_schema`); with an empty config every hook returns the input
-//! unchanged. Flip a flag in Plugins → Configure to activate that behavior.
+//! Explicit model/system/header/marker rewrites require config flags (see
+//! manifest.json). This is a text demonstration, not a lossless multimodal
+//! relay: before_route returns the host's text-only message projection, which
+//! rebuilds messages and can discard structured content even without flags.
 //!
 //! Events handled:
-//!   relay.request.before_route   rewrite model/system/max_tokens   [config.model / system / max_tokens]
+//!   relay.request.before_route   rewrite model/system/max_tokens   [config.model / system / max_tokens; max_tokens replaces]
 //!   relay.route.filter           exclude provider ids             [config.exclude]
 //!   relay.strategy               reverse candidate order          [config.reverse_candidates]
 //!   relay.request.before_upstream add x-sepia-plugin header        [config.add_header]
@@ -51,8 +51,8 @@ pub extern "Rust" fn dispatch(event: &str, payload: &Value, config: &Value) -> V
 }
 
 // ---------------------------------------------------------------------------
-// Relay rewrite hooks. Each returns the input unchanged unless its config
-// flag is set, so an enabled-but-unconfigured plugin is a transparent no-op.
+// Relay rewrite hooks. Config flags opt into explicit field changes; the
+// before_route message round-trip remains text-only even with empty config.
 // ---------------------------------------------------------------------------
 
 /// Optionally rewrite the inbound request before routing. Only the fields the
@@ -110,7 +110,8 @@ fn strategy(payload: &Value, config: &Value) -> Value {
     out
 }
 
-/// Optionally add a single writable header (`x-*`, content-type or accept).
+/// Optionally add one header. The host permits `x-*`, content-type, accept,
+/// user-agent, origin and referer; this example only adds x-sepia-plugin.
 /// Sensitive headers (authorization, cookie, …) are never writable by plugins.
 fn before_upstream(config: &Value) -> Value {
     let mut out = Value::object();
@@ -127,8 +128,8 @@ fn before_upstream(config: &Value) -> Value {
     out
 }
 
-/// Optionally append a marker to each choice's text content. Non-text or
-/// missing content is left untouched.
+/// Optionally append a marker to each choice's text content in non-streaming
+/// responses. This hook does not rewrite SSE frames; non-text content is kept.
 fn before_send(payload: &Value, config: &Value) -> Value {
     let mut response = payload.get("response").cloned().unwrap_or(Value::object());
     let marker = config
@@ -155,8 +156,8 @@ fn before_send(payload: &Value, config: &Value) -> Value {
     out
 }
 
-/// Fire-and-forget observation: count completions in plugin kv. Never affects
-/// the request, so it runs regardless of config.
+/// Fire-and-forget observation: count all completions (success and failure) in
+/// plugin kv. This is not a success count and runs regardless of config.
 fn completed(payload: &Value) -> Value {
     let count = read_counter();
     kv_set("completions", &(count + 1).to_string());
@@ -177,10 +178,10 @@ fn provider_models() -> Value {
     out
 }
 
-/// Produce a raw upstream-protocol chat response. The host decodes it through
-/// the normal protocol pipeline, so streaming/failover/observability stay
-/// consistent. The body is built with the JSON serializer (never string
-/// interpolation) so a crafted model name cannot break or inject JSON.
+/// Produce synthetic OpenAI Chat JSON for a plugin-backed OpenAI provider.
+/// No upstream is contacted: content and usage are demonstration values, not
+/// real inference or measured tokens. Serialize JSON rather than interpolate
+/// a caller-controlled model name into a response string.
 fn provider_fetch(payload: &Value) -> Value {
     let model = payload
         .get("model")
@@ -283,6 +284,10 @@ fn migrate(payload: &Value) -> Value {
 
 fn read_counter() -> i64 {
     kv_get("completions")
-        .and_then(|bytes| core::str::from_utf8(&bytes).ok().and_then(|s| s.parse::<i64>().ok()))
+        .and_then(|bytes| {
+            core::str::from_utf8(&bytes)
+                .ok()
+                .and_then(|s| s.parse::<i64>().ok())
+        })
         .unwrap_or(0)
 }
